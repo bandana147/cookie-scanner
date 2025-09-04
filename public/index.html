@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cookie Scanner</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        .loading {
+            display: none;
+        }
+        .loading.active {
+            display: flex;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <h1 class="text-4xl font-bold text-center mb-8 text-gray-800">Cookie Scanner</h1>
+        
+        <div class="max-w-2xl mx-auto bg-white rounded-lg shadow-md p-6 mb-8">
+            <form id="scanForm" class="flex gap-4">
+                <input type="url" id="urlInput" required
+                    class="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="Enter website URL (e.g., https://example.com)">
+                <button type="submit"
+                    class="bg-blue-500 text-white px-6 py-2 rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    Scan
+                </button>
+            </form>
+        </div>
+
+        <div class="loading items-center justify-center mb-8">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+            <span class="ml-3 text-gray-600">Scanning cookies...</span>
+        </div>
+
+        <div id="results" class="hidden">
+            <div class="mb-8">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800">Browser Cookies</h2>
+                <div class="overflow-x-auto bg-white rounded-lg shadow">
+                    <table class="min-w-full table-auto">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Value</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Domain</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Expires</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Secure</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">HttpOnly</th>
+                            </tr>
+                        </thead>
+                        <tbody id="browserCookiesTable" class="divide-y divide-gray-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="mb-8">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800">Set-Cookie Headers</h2>
+                <div class="bg-white rounded-lg shadow overflow-hidden">
+                    <ul id="headerCookiesList" class="divide-y divide-gray-200"></ul>
+                </div>
+            </div>
+
+            <div class="mb-8">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800">JavaScript Cookies</h2>
+                <div class="bg-white rounded-lg shadow overflow-hidden">
+                    <ul id="jsCookiesList" class="divide-y divide-gray-200"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('scanForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const url = document.getElementById('urlInput').value;
+            const loading = document.querySelector('.loading');
+            const results = document.getElementById('results');
+
+            loading.classList.add('active');
+            results.classList.add('hidden');
+
+            try {
+                const response = await fetch('/scan', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url }),
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    displayResults(data);
+                } else {
+                    throw new Error(data.error);
+                }
+            } catch (error) {
+                alert('Error scanning cookies: ' + error.message);
+            } finally {
+                loading.classList.remove('active');
+            }
+        });
+
+        function displayResults(data) {
+            const results = document.getElementById('results');
+            const browserCookiesTable = document.getElementById('browserCookiesTable');
+            const headerCookiesList = document.getElementById('headerCookiesList');
+            const jsCookiesList = document.getElementById('jsCookiesList');
+
+            // Clear previous results
+            browserCookiesTable.innerHTML = '';
+            headerCookiesList.innerHTML = '';
+            jsCookiesList.innerHTML = '';
+
+            // Display browser cookies
+            data.browserCookies.forEach(cookie => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-gray-50';
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${escapeHtml(cookie.name)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${escapeHtml(cookie.value)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${escapeHtml(cookie.domain)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${escapeHtml(cookie.expires)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${cookie.secure ? '✓' : '✗'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${cookie.httpOnly ? '✓' : '✗'}</td>
+                `;
+                browserCookiesTable.appendChild(row);
+            });
+
+            // Display header cookies
+            data.headerCookies.forEach(cookie => {
+                const li = document.createElement('li');
+                li.className = 'px-6 py-4 text-sm text-gray-800';
+                li.textContent = cookie;
+                headerCookiesList.appendChild(li);
+            });
+
+            // Display JavaScript cookies
+            data.jsCookies.forEach(cookie => {
+                const li = document.createElement('li');
+                li.className = 'px-6 py-4 text-sm text-gray-800';
+                li.textContent = cookie;
+                jsCookiesList.appendChild(li);
+            });
+
+            results.classList.remove('hidden');
+        }
+
+        function escapeHtml(unsafe) {
+            return unsafe
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
