@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cookie Scanner</title>
     <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/puppeteer-core@21.10.0/lib/esm/puppeteer/puppeteer-core.js"></script>
     <style>
         .loading {
             display: none;
@@ -19,6 +20,10 @@
         <h1 class="text-4xl font-bold text-center mb-8 text-gray-800">Cookie Scanner</h1>
         
         <div class="max-w-2xl mx-auto bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="text-center mb-4 text-gray-600">
+                Note: Due to browser security restrictions, this demo version can only display cookies that are accessible via JavaScript.
+                For full cookie scanning capabilities, please use the Node.js version from the GitHub repository.
+            </div>
             <form id="scanForm" class="flex gap-4">
                 <input type="url" id="urlInput" required
                     class="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -37,39 +42,46 @@
 
         <div id="results" class="hidden">
             <div class="mb-8">
-                <h2 class="text-2xl font-semibold mb-4 text-gray-800">Browser Cookies</h2>
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800">Available Cookies</h2>
                 <div class="overflow-x-auto bg-white rounded-lg shadow">
                     <table class="min-w-full table-auto">
                         <thead class="bg-gray-50">
                             <tr>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Value</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Domain</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Expires</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Secure</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">HttpOnly</th>
                             </tr>
                         </thead>
-                        <tbody id="browserCookiesTable" class="divide-y divide-gray-200"></tbody>
+                        <tbody id="cookiesTable" class="divide-y divide-gray-200"></tbody>
                     </table>
                 </div>
             </div>
 
-            <div class="mb-8">
-                <h2 class="text-2xl font-semibold mb-4 text-gray-800">Set-Cookie Headers</h2>
-                <div class="bg-white rounded-lg shadow overflow-hidden">
-                    <ul id="headerCookiesList" class="divide-y divide-gray-200"></ul>
-                </div>
-            </div>
-
-            <div class="mb-8">
-                <h2 class="text-2xl font-semibold mb-4 text-gray-800">JavaScript Cookies</h2>
-                <div class="bg-white rounded-lg shadow overflow-hidden">
-                    <ul id="jsCookiesList" class="divide-y divide-gray-200"></ul>
+            <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-8">
+                <div class="flex">
+                    <div class="flex-shrink-0">
+                        <svg class="h-5 w-5 text-yellow-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                        </svg>
+                    </div>
+                    <div class="ml-3">
+                        <p class="text-sm text-yellow-700">
+                            For security reasons, this web version can only access cookies that are explicitly marked as accessible to JavaScript. 
+                            For full cookie scanning capabilities, including HttpOnly cookies and detailed cookie attributes, 
+                            please clone and run the <a href="https://github.com/bandana147/cookie-scanner" class="font-medium underline">Node.js version</a> locally.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
+
+    <footer class="bg-white border-t mt-12">
+        <div class="container mx-auto px-4 py-6">
+            <div class="text-center text-gray-600">
+                <a href="https://github.com/bandana147/cookie-scanner" class="text-blue-500 hover:text-blue-600">View on GitHub</a>
+            </div>
+        </div>
+    </footer>
 
     <script>
         document.getElementById('scanForm').addEventListener('submit', async (e) => {
@@ -82,68 +94,59 @@
             results.classList.add('hidden');
 
             try {
-                const response = await fetch('/scan', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({ url }),
+                // Create an iframe to access the site's cookies
+                const iframe = document.createElement('iframe');
+                iframe.style.display = 'none';
+                iframe.src = url;
+                document.body.appendChild(iframe);
+
+                // Wait a moment for cookies to be set
+                await new Promise(resolve => setTimeout(resolve, 2000));
+
+                // Get cookies
+                const cookies = document.cookie.split(';').map(cookie => {
+                    const [name, value] = cookie.split('=').map(part => part.trim());
+                    return { name, value };
                 });
 
-                const data = await response.json();
-                if (response.ok) {
-                    displayResults(data);
-                } else {
-                    throw new Error(data.error);
-                }
+                displayResults(cookies);
             } catch (error) {
                 alert('Error scanning cookies: ' + error.message);
             } finally {
                 loading.classList.remove('active');
+                // Clean up iframe
+                const iframe = document.querySelector('iframe');
+                if (iframe) {
+                    iframe.remove();
+                }
             }
         });
 
-        function displayResults(data) {
+        function displayResults(cookies) {
             const results = document.getElementById('results');
-            const browserCookiesTable = document.getElementById('browserCookiesTable');
-            const headerCookiesList = document.getElementById('headerCookiesList');
-            const jsCookiesList = document.getElementById('jsCookiesList');
+            const cookiesTable = document.getElementById('cookiesTable');
 
-            // Clear previous results
-            browserCookiesTable.innerHTML = '';
-            headerCookiesList.innerHTML = '';
-            jsCookiesList.innerHTML = '';
+            cookiesTable.innerHTML = '';
 
-            // Display browser cookies
-            data.browserCookies.forEach(cookie => {
+            if (cookies.length === 0) {
                 const row = document.createElement('tr');
-                row.className = 'hover:bg-gray-50';
                 row.innerHTML = `
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${escapeHtml(cookie.name)}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${escapeHtml(cookie.value)}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${escapeHtml(cookie.domain)}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${escapeHtml(cookie.expires)}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${cookie.secure ? '✓' : '✗'}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${cookie.httpOnly ? '✓' : '✗'}</td>
+                    <td colspan="2" class="px-6 py-4 text-center text-sm text-gray-500">
+                        No accessible cookies found. Try the Node.js version for full cookie scanning capabilities.
+                    </td>
                 `;
-                browserCookiesTable.appendChild(row);
-            });
-
-            // Display header cookies
-            data.headerCookies.forEach(cookie => {
-                const li = document.createElement('li');
-                li.className = 'px-6 py-4 text-sm text-gray-800';
-                li.textContent = cookie;
-                headerCookiesList.appendChild(li);
-            });
-
-            // Display JavaScript cookies
-            data.jsCookies.forEach(cookie => {
-                const li = document.createElement('li');
-                li.className = 'px-6 py-4 text-sm text-gray-800';
-                li.textContent = cookie;
-                jsCookiesList.appendChild(li);
-            });
+                cookiesTable.appendChild(row);
+            } else {
+                cookies.forEach(cookie => {
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-gray-50';
+                    row.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${escapeHtml(cookie.name)}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${escapeHtml(cookie.value)}</td>
+                    `;
+                    cookiesTable.appendChild(row);
+                });
+            }
 
             results.classList.remove('hidden');
         }
