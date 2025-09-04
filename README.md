@@ -17,7 +17,7 @@ npm install
 Run the scanner by providing a URL as a command line argument:
 
 ```bash
-npm start https://example.com
+npm start
 ```
 
 ## Output
